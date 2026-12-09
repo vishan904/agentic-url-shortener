@@ -1,0 +1,26 @@
+*{box-sizing:border-box}
+:root{font-family:Inter,system-ui,sans-serif;color:#19233a;background:#f3f5f9;font-size:15px;line-height:1.5}
+body{margin:0}button,input,select,textarea{font:inherit}button,summary{cursor:pointer}
+button,input,select,textarea{border:1px solid #c6cfde;border-radius:7px;background:#fff;color:inherit;padding:.55rem .75rem}
+button:hover:not(:disabled){background:#edf2ff}button:disabled{opacity:.55;cursor:default}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #6384ff;outline-offset:2px}
+a{color:#234bbf}h1,h2,h3,p{margin-top:0}h1{font-size:2.4rem;letter-spacing:-.045em;margin-bottom:.2rem}h2{font-size:1.18rem;margin-bottom:1rem}h3{font-size:1rem}
+.shell{max-width:1450px;margin:auto;padding:0 28px}.bar{background:#142039;color:#fff}.top{display:flex;align-items:center;gap:24px;min-height:70px}
+.brand{font-weight:720;white-space:nowrap}.brand span{color:#a8baff;font-size:1.35rem;margin-right:8px}nav{display:flex;gap:4px}
+nav button{background:transparent;border-color:transparent;color:#dce6ff;white-space:nowrap}nav button.selected,nav button:hover:not(:disabled){background:#293a61}
+.auth{display:flex;gap:7px;margin-left:auto}.auth input{min-width:0;width:155px}.auth button{background:#dae3ff;color:#182440}
+main.shell{padding-top:35px;padding-bottom:65px}.heading p,.muted{color:#596981}.heading{margin-bottom:22px}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px;margin-bottom:22px}.metrics div,section{background:#fff;border:1px solid #dce2ec;border-radius:12px}
+.metrics div{padding:.8rem 1rem}.metrics span,.metrics strong{display:block}.metrics span{font-size:.8rem;color:#566783}.metrics strong{font-size:1.45rem}
+.columns,.link-grid{display:grid;gap:18px;align-items:start}.columns{grid-template-columns:minmax(260px,300px) minmax(0,1fr)}.link-grid{grid-template-columns:1fr 1fr;max-width:900px}
+section{padding:20px;margin-bottom:16px}.empty{min-height:260px;display:grid;align-content:center;text-align:center}label{display:block;font-weight:600;margin-bottom:12px}
+label input:not([type=checkbox]),label textarea,label select{display:block;width:100%;margin-top:4px;font-weight:400}.check{display:flex;gap:9px;font-size:.85rem}
+.primary{background:#304ed1;border-color:#304ed1;color:#fff}.primary:hover:not(:disabled){background:#233ebd}
+.notice{background:#ffede9;color:#8c3024;border-radius:8px;padding:.65rem .85rem}.danger{color:#9d311c}.row,.title-row{display:flex;gap:8px;align-items:center}.title-row h2{margin:0}.title-row{justify-content:space-between;margin-bottom:12px}
+.workflow-list{display:grid;gap:6px}.workflow-list button{text-align:left}.workflow-list button.current{border-color:#5d78ec;background:#eff3ff}
+.workflow-list span,.workflow-list strong{display:block;text-transform:capitalize}.workflow-list span,small{font-size:.78rem;color:#596981}
+.graph{display:flex;gap:13px;overflow-x:auto;padding:3px 4px 12px}.lane{min-width:144px;display:grid;gap:8px;align-content:center}.node{display:grid;gap:4px;text-align:left;width:100%;border-style:solid;border-left:4px solid #95a7ed}.node strong,h2:first-letter{text-transform:capitalize}
+.state{border-radius:6px;background:#eef1f6;padding:.15rem .45rem;font-size:.78rem;width:max-content}.RUNNING,.ACTIVE{background:#e9eeff;color:#213790}.WAITING{background:#fff0ce;color:#664300}.DONE,.COMPLETED{background:#e0f5e9;color:#175931}.FAILED,.REJECTED{background:#ffe9e3;color:#8b3024}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f6fc;border-radius:8px;padding:12px;max-height:380px;overflow:auto;font-size:.83rem}
+summary{font-weight:600;padding:8px 0}.events{padding-left:20px}.events li{margin:10px 0}.events small{display:block}.events p{margin-bottom:5px;overflow-wrap:anywhere}dl{display:grid;grid-template-columns:1fr 1fr}dd{margin:0}
+@media(max-width:820px){.shell{padding-left:16px;padding-right:16px}.top{flex-wrap:wrap;padding-top:10px;padding-bottom:10px;gap:8px 15px}.auth{margin-left:0}.columns,.link-grid{grid-template-columns:1fr}}

@@ -1,0 +1,791 @@
+diff --git a/src/main/java/com/example/shortener/ShortLink.java b/src/main/java/com/example/shortener/ShortLink.java
+index 713e341..22e3a52 100644
+--- a/src/main/java/com/example/shortener/ShortLink.java
++++ b/src/main/java/com/example/shortener/ShortLink.java
+@@ -1,29 +1,36 @@
+-package com.example.shortener;
+-
+-import jakarta.persistence.Column;
+-import jakarta.persistence.Entity;
+-import jakarta.persistence.Id;
+-
+-@Entity
+-class ShortLink {
+-    @Id
+-    @Column(length = 11)
+-    private String code;
+-
+-    @Column(nullable = false, length = 2048)
+-    private String destination;
+-
+-    @Column(nullable = false)
+-    private long redirectCount;
+-
+-    protected ShortLink() {
+-    }
+-
+-    String destination() {
+-        return destination;
+-    }
+-
+-    long redirectCount() {
+-        return redirectCount;
+-    }
+-}
++package com.example.shortener;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++import java.time.Instant;
++
++@Entity
++class ShortLink {
++    @Id
++    @Column(length = 11)
++    private String code;
++
++    @Column(nullable = false, length = 2048)
++    private String destination;
++
++    @Column(nullable = false)
++    private long redirectCount;
++
++    private Instant expiresAt;
++
++    protected ShortLink() {
++    }
++
++    String destination() {
++        return destination;
++    }
++
++    long redirectCount() {
++        return redirectCount;
++    }
++
++    Instant expiresAt() {
++        return expiresAt;
++    }
++}
+diff --git a/src/main/java/com/example/shortener/ShortLinkController.java b/src/main/java/com/example/shortener/ShortLinkController.java
+index cd47dc8..02aa366 100644
+--- a/src/main/java/com/example/shortener/ShortLinkController.java
++++ b/src/main/java/com/example/shortener/ShortLinkController.java
+@@ -1,43 +1,44 @@
+-package com.example.shortener;
+-
+-import java.net.URI;
+-import org.springframework.beans.factory.annotation.Value;
+-import org.springframework.http.HttpStatus;
+-import org.springframework.http.ResponseEntity;
+-import org.springframework.web.bind.annotation.GetMapping;
+-import org.springframework.web.bind.annotation.PathVariable;
+-import org.springframework.web.bind.annotation.PostMapping;
+-import org.springframework.web.bind.annotation.RequestBody;
+-import org.springframework.web.bind.annotation.RestController;
+-
+-@RestController
+-class ShortLinkController {
+-    private final ShortLinks links;
+-    private final String baseUrl;
+-
+-    ShortLinkController(ShortLinks links, @Value("${shortener.base-url}") String baseUrl) {
+-        this.links = links;
+-        this.baseUrl = baseUrl.replaceFirst("/+$", "");
+-    }
+-
+-    @PostMapping("/api/urls")
+-    ResponseEntity<Created> create(@RequestBody Create request) {
+-        String code = links.create(request.destination());
+-        URI shortUrl = URI.create(baseUrl + "/" + code);
+-        return ResponseEntity.created(shortUrl).body(new Created(code, shortUrl));
+-    }
+-
+-    @GetMapping("/{code:[A-Za-z0-9_-]{11}}")
+-    ResponseEntity<Void> redirect(@PathVariable String code) {
+-        return ResponseEntity.status(HttpStatus.FOUND).location(links.redirect(code)).build();
+-    }
+-
+-    @GetMapping("/api/urls/{code}/analytics")
+-    Analytics analytics(@PathVariable String code) {
+-        return new Analytics(code, links.count(code));
+-    }
+-
+-    record Create(String destination) {}
+-    record Created(String code, URI shortUrl) {}
+-    record Analytics(String code, long redirectCount) {}
+-}
++package com.example.shortener;
++
++import java.net.URI;
++import java.time.Instant;
++import org.springframework.beans.factory.annotation.Value;
++import org.springframework.http.HttpStatus;
++import org.springframework.http.ResponseEntity;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++class ShortLinkController {
++    private final ShortLinks links;
++    private final String baseUrl;
++
++    ShortLinkController(ShortLinks links, @Value("${shortener.base-url}") String baseUrl) {
++        this.links = links;
++        this.baseUrl = baseUrl.replaceFirst("/+$", "");
++    }
++
++    @PostMapping("/api/urls")
++    ResponseEntity<Created> create(@RequestBody Create request) {
++        String code = links.create(request.destination(), request.alias(), request.expiresAt());
++        URI shortUrl = URI.create(baseUrl + "/" + code);
++        return ResponseEntity.created(shortUrl).body(new Created(code, shortUrl));
++    }
++
++    @GetMapping("/{code:[A-Za-z0-9_-]{4,32}}")
++    ResponseEntity<Void> redirect(@PathVariable String code) {
++        return ResponseEntity.status(HttpStatus.FOUND).location(links.redirect(code)).build();
++    }
++
++    @GetMapping("/api/urls/{code}/analytics")
++    Analytics analytics(@PathVariable String code) {
++        return new Analytics(code, links.count(code));
++    }
++
++    record Create(String destination, String alias, Instant expiresAt) {}
++    record Created(String code, URI shortUrl) {}
++    record Analytics(String code, long redirectCount) {}
++}
+diff --git a/src/main/java/com/example/shortener/ShortLinkRepository.java b/src/main/java/com/example/shortener/ShortLinkRepository.java
+index f7c6afc..41a0c2a 100644
+--- a/src/main/java/com/example/shortener/ShortLinkRepository.java
++++ b/src/main/java/com/example/shortener/ShortLinkRepository.java
+@@ -1,19 +1,24 @@
+-package com.example.shortener;
+-
+-import org.springframework.data.jpa.repository.JpaRepository;
+-import org.springframework.data.jpa.repository.Modifying;
+-import org.springframework.data.jpa.repository.Query;
+-import org.springframework.data.repository.query.Param;
+-
+-interface ShortLinkRepository extends JpaRepository<ShortLink, String> {
+-    @Modifying
+-    @Query(value = """
+-            INSERT INTO short_link (code, destination) VALUES (:code, :destination)
+-            ON CONFLICT (code) DO NOTHING
+-            """, nativeQuery = true)
+-    int insert(@Param("code") String code, @Param("destination") String destination);
+-
+-    @Modifying
+-    @Query("UPDATE ShortLink link SET link.redirectCount = link.redirectCount + 1 WHERE link.code = :code")
+-    int countRedirect(@Param("code") String code);
+-}
++package com.example.shortener;
++
++import java.time.Instant;
++import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Modifying;
++import org.springframework.data.jpa.repository.Query;
++import org.springframework.data.repository.query.Param;
++
++interface ShortLinkRepository extends JpaRepository<ShortLink, String> {
++    @Modifying
++    @Query(value = """
++            INSERT INTO short_link (code, destination, expires_at) VALUES (:code, :destination, :expiresAt)
++            ON CONFLICT (code) DO NOTHING
++            """, nativeQuery = true)
++    int insert(@Param("code") String code, @Param("destination") String destination,
++               @Param("expiresAt") Instant expiresAt);
++
++    @Modifying
++    @Query("""
++            UPDATE ShortLink link SET link.redirectCount = link.redirectCount + 1 WHERE link.code = :code
++              AND (link.expiresAt IS NULL OR link.expiresAt > CURRENT_TIMESTAMP)
++            """)
++    int countRedirect(@Param("code") String code);
++}
+diff --git a/src/main/java/com/example/shortener/ShortLinks.java b/src/main/java/com/example/shortener/ShortLinks.java
+index 3f8e918..f2fc836 100644
+--- a/src/main/java/com/example/shortener/ShortLinks.java
++++ b/src/main/java/com/example/shortener/ShortLinks.java
+@@ -1,73 +1,88 @@
+-package com.example.shortener;
+-
+-import java.net.URI;
+-import java.net.URISyntaxException;
+-import java.security.SecureRandom;
+-import java.util.Base64;
+-import org.springframework.http.HttpStatus;
+-import org.springframework.stereotype.Service;
+-import org.springframework.transaction.annotation.Transactional;
+-import org.springframework.web.server.ResponseStatusException;
+-
+-@Service
+-class ShortLinks {
+-    private final ShortLinkRepository repository;
+-    private final SecureRandom random = new SecureRandom();
+-
+-    ShortLinks(ShortLinkRepository repository) {
+-        this.repository = repository;
+-    }
+-
+-    @Transactional
+-    public String create(String destination) {
+-        URI uri = validate(destination);
+-        for (int attempt = 0; attempt < 5; attempt++) {
+-            String code = nextCode();
+-            if (repository.insert(code, uri.toString()) == 1) {
+-                return code;
+-            }
+-        }
+-        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Unable to allocate a short code");
+-    }
+-
+-    @Transactional
+-    public URI redirect(String code) {
+-        if (repository.countRedirect(code) == 0) {
+-            throw missingLink();
+-        }
+-        return URI.create(find(code).destination());
+-    }
+-
+-    public long count(String code) {
+-        return find(code).redirectCount();
+-    }
+-
+-    String nextCode() {
+-        byte[] bytes = new byte[8];
+-        random.nextBytes(bytes);
+-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+-    }
+-
+-    private ShortLink find(String code) {
+-        return repository.findById(code).orElseThrow(ShortLinks::missingLink);
+-    }
+-
+-    private static ResponseStatusException missingLink() {
+-        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Short URL not found");
+-    }
+-
+-    private static URI validate(String destination) {
+-        if (destination != null && destination.length() <= 2048) {
+-            try {
+-                URI uri = new URI(destination);
+-                if (uri.getHost() != null && uri.getUserInfo() == null
+-                        && ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))) {
+-                    return uri;
+-                }
+-            } catch (URISyntaxException exception) {
+-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid destination URL");
+-            }
+-        }
+-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An HTTP or HTTPS destination URL is required");
+-    }
+-}
++package com.example.shortener;
++
++import java.net.URI;
++import java.net.URISyntaxException;
++import java.security.SecureRandom;
++import java.time.Instant;
++import java.util.Base64;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++@Service
++class ShortLinks {
++    private final ShortLinkRepository repository;
++    private final SecureRandom random = new SecureRandom();
++
++    ShortLinks(ShortLinkRepository repository) {
++        this.repository = repository;
++    }
++
++    @Transactional
++    public String create(String destination, String alias, Instant expiresAt) {
++        URI uri = validate(destination);
++        if (expiresAt != null && !expiresAt.isAfter(Instant.now())) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expiration must be in the future");
++        }
++        if (alias != null) {
++            if (!alias.matches("[A-Za-z0-9_-]{4,32}") || alias.equals("actuator") || alias.equals("swagger-ui")
++                    || alias.equals("error") || alias.equals("favicon")) {
++                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid or reserved alias");
++            }
++            if (repository.insert(alias, uri.toString(), expiresAt) == 0) {
++                throw new ResponseStatusException(HttpStatus.CONFLICT, "Alias is already in use");
++            }
++            return alias;
++        }
++        for (int attempt = 0; attempt < 5; attempt++) {
++            String code = nextCode();
++            if (repository.insert(code, uri.toString(), expiresAt) == 1) {
++                return code;
++            }
++        }
++        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Unable to allocate a short code");
++    }
++
++    @Transactional
++    public URI redirect(String code) {
++        if (repository.countRedirect(code) == 0) {
++            find(code);
++            throw new ResponseStatusException(HttpStatus.GONE, "Short URL has expired");
++        }
++        return URI.create(find(code).destination());
++    }
++
++    public long count(String code) {
++        return find(code).redirectCount();
++    }
++
++    String nextCode() {
++        byte[] bytes = new byte[8];
++        random.nextBytes(bytes);
++        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
++    }
++
++    private ShortLink find(String code) {
++        return repository.findById(code).orElseThrow(ShortLinks::missingLink);
++    }
++
++    private static ResponseStatusException missingLink() {
++        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Short URL not found");
++    }
++
++    private static URI validate(String destination) {
++        if (destination != null && destination.length() <= 2048) {
++            try {
++                URI uri = new URI(destination);
++                if (uri.getHost() != null && uri.getUserInfo() == null
++                        && ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))) {
++                    return uri;
++                }
++            } catch (URISyntaxException exception) {
++                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid destination URL");
++            }
++        }
++        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An HTTP or HTTPS destination URL is required");
++    }
++}
+diff --git a/src/main/java/com/example/shortener/ShortenerApplication.java b/src/main/java/com/example/shortener/ShortenerApplication.java
+index 6e04ecd..6d0f1eb 100644
+--- a/src/main/java/com/example/shortener/ShortenerApplication.java
++++ b/src/main/java/com/example/shortener/ShortenerApplication.java
+@@ -1,11 +1,11 @@
+-package com.example.shortener;
+-
+-import org.springframework.boot.SpringApplication;
+-import org.springframework.boot.autoconfigure.SpringBootApplication;
+-
+-@SpringBootApplication
+-public class ShortenerApplication {
+-    public static void main(String[] args) {
+-        SpringApplication.run(ShortenerApplication.class, args);
+-    }
+-}
++package com.example.shortener;
++
++import org.springframework.boot.SpringApplication;
++import org.springframework.boot.autoconfigure.SpringBootApplication;
++
++@SpringBootApplication
++public class ShortenerApplication {
++    public static void main(String[] args) {
++        SpringApplication.run(ShortenerApplication.class, args);
++    }
++}
+diff --git a/src/main/resources/application.properties b/src/main/resources/application.properties
+index 4247af0..baaad5c 100644
+--- a/src/main/resources/application.properties
++++ b/src/main/resources/application.properties
+@@ -1,9 +1,9 @@
+-server.address=127.0.0.1
+-server.error.include-message=never
+-spring.mvc.problemdetails.enabled=true
+-spring.datasource.url=${SHORTENER_DB_URL:jdbc:postgresql://127.0.0.1:55432/shortener}
+-spring.datasource.username=${POSTGRES_USER:shortener}
+-spring.datasource.password=${POSTGRES_PASSWORD}
+-spring.jpa.hibernate.ddl-auto=validate
+-spring.jpa.open-in-view=false
+-shortener.base-url=${SHORTENER_BASE_URL:http://localhost:8080}
++server.address=127.0.0.1
++server.error.include-message=never
++spring.mvc.problemdetails.enabled=true
++spring.datasource.url=${SHORTENER_DB_URL:jdbc:postgresql://127.0.0.1:55432/shortener}
++spring.datasource.username=${POSTGRES_USER:shortener}
++spring.datasource.password=${POSTGRES_PASSWORD}
++spring.jpa.hibernate.ddl-auto=validate
++spring.jpa.open-in-view=false
++shortener.base-url=${SHORTENER_BASE_URL:http://localhost:8080}
+diff --git a/src/main/resources/db/migration/V1__create_short_links.sql b/src/main/resources/db/migration/V1__create_short_links.sql
+index 07ee07c..2d8baab 100644
+--- a/src/main/resources/db/migration/V1__create_short_links.sql
++++ b/src/main/resources/db/migration/V1__create_short_links.sql
+@@ -1,5 +1,5 @@
+-CREATE TABLE short_link (
+-    code varchar(11) PRIMARY KEY,
+-    destination varchar(2048) NOT NULL,
+-    redirect_count bigint NOT NULL DEFAULT 0 CHECK (redirect_count >= 0)
+-);
++CREATE TABLE short_link (
++    code varchar(11) PRIMARY KEY,
++    destination varchar(2048) NOT NULL,
++    redirect_count bigint NOT NULL DEFAULT 0 CHECK (redirect_count >= 0)
++);
+diff --git a/src/main/resources/db/migration/V2__add_expiration_and_aliases.sql b/src/main/resources/db/migration/V2__add_expiration_and_aliases.sql
+new file mode 100644
+index 0000000..0066032
+--- /dev/null
++++ b/src/main/resources/db/migration/V2__add_expiration_and_aliases.sql
+@@ -0,0 +1,2 @@
++ALTER TABLE short_link ALTER COLUMN code TYPE varchar(32);
++ALTER TABLE short_link ADD COLUMN expires_at timestamptz;
+diff --git a/src/test/java/com/example/shortener/ShortLinksIT.java b/src/test/java/com/example/shortener/ShortLinksIT.java
+index 2003fc6..41acd56 100644
+--- a/src/test/java/com/example/shortener/ShortLinksIT.java
++++ b/src/test/java/com/example/shortener/ShortLinksIT.java
+@@ -1,127 +1,150 @@
+-package com.example.shortener;
+-
+-import static org.assertj.core.api.Assertions.assertThat;
+-import static org.mockito.Mockito.doReturn;
+-
+-import com.jayway.jsonpath.JsonPath;
+-import java.io.IOException;
+-import java.net.URI;
+-import java.net.http.HttpClient;
+-import java.net.http.HttpRequest;
+-import java.net.http.HttpResponse;
+-import java.time.Duration;
+-import java.util.ArrayList;
+-import java.util.concurrent.CompletableFuture;
+-import java.util.concurrent.TimeUnit;
+-import org.junit.jupiter.api.Test;
+-import org.junit.jupiter.params.ParameterizedTest;
+-import org.junit.jupiter.params.provider.ValueSource;
+-import org.springframework.boot.test.context.SpringBootTest;
+-import org.springframework.boot.test.web.server.LocalServerPort;
+-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+-
+-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+-        "spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/shortener_test",
+-        "shortener.base-url=http://short.example"
+-})
+-class ShortLinksIT {
+-    private static final String DESTINATION = "https://example.com/path?q=1";
+-    private static final HttpClient HTTP = HttpClient.newBuilder()
+-            .followRedirects(HttpClient.Redirect.NEVER).build();
+-
+-    @LocalServerPort
+-    int port;
+-
+-    @MockitoSpyBean
+-    ShortLinks links;
+-
+-    @Test
+-    void createsShortUrlWithZeroRedirects() throws Exception {
+-        var response = create("http://example.com/path");
+-        assertThat(response.statusCode()).isEqualTo(201);
+-        String code = code(response);
+-        assertThat(code).matches("[A-Za-z0-9_-]{11}");
+-        assertThat(response.headers().firstValue("Location")).contains("http://short.example/" + code);
+-        assertThat(JsonPath.<String>read(response.body(), "$.shortUrl")).isEqualTo("http://short.example/" + code);
+-        assertCount(code, 0);
+-    }
+-
+-    @Test
+-    void redirectsAndCountsEachRequest() throws Exception {
+-        String code = code(create(DESTINATION));
+-        for (int i = 0; i < 2; i++) {
+-            var response = get("/" + code);
+-            assertThat(response.statusCode()).isEqualTo(302);
+-            assertThat(response.headers().firstValue("Location")).contains(DESTINATION);
+-        }
+-        assertCount(code, 2);
+-    }
+-
+-    @ParameterizedTest
+-    @ValueSource(strings = {"javascript:alert(1)", "file:///etc/passwd", "data:text/plain,sample",
+-            "https:///missing-host", "https://example.com/invalid space", "//example.com"})
+-    void rejectsInvalidDestinations(String destination) throws Exception {
+-        var response = create(destination);
+-        assertThat(response.statusCode()).isEqualTo(400);
+-        assertThat(response.headers().firstValue("Content-Type").orElse("")).startsWith("application/problem+json");
+-    }
+-
+-    @Test
+-    void missingCodeReturnsNotFound() throws Exception {
+-        assertThat(get("/NotFound123").statusCode()).isEqualTo(404);
+-        assertThat(get("/api/urls/NotFound123/analytics").statusCode()).isEqualTo(404);
+-    }
+-
+-    @Test
+-    void retriesDatabaseCollisionWithoutReplacingExistingLink() throws Exception {
+-        String existing = code(create(DESTINATION));
+-        String replacement = links.nextCode();
+-        doReturn(existing, replacement).when(links).nextCode();
+-
+-        var response = create("https://example.org");
+-        assertThat(response.statusCode()).isEqualTo(201);
+-        assertThat(code(response)).isEqualTo(replacement);
+-        assertThat(get("/" + existing).headers().firstValue("Location")).contains(DESTINATION);
+-        assertThat(get("/" + replacement).headers().firstValue("Location")).contains("https://example.org");
+-    }
+-
+-    @Test
+-    void countsConcurrentRedirectsWithoutLosingUpdates() throws Exception {
+-        String code = code(create(DESTINATION));
+-        var requests = new ArrayList<CompletableFuture<HttpResponse<String>>>();
+-        for (int i = 0; i < 32; i++) {
+-            requests.add(HTTP.sendAsync(request("/" + code).GET().build(), HttpResponse.BodyHandlers.ofString()));
+-        }
+-        CompletableFuture.allOf(requests.toArray(CompletableFuture[]::new)).get(30, TimeUnit.SECONDS);
+-        for (var request : requests) {
+-            assertThat(request.join().statusCode()).isEqualTo(302);
+-        }
+-        assertCount(code, 32);
+-    }
+-
+-    private HttpResponse<String> create(String destination) throws IOException, InterruptedException {
+-        return HTTP.send(request("/api/urls").header("Content-Type", "application/json")
+-                .POST(HttpRequest.BodyPublishers.ofString("{\"destination\":\"" + destination + "\"}")).build(),
+-                HttpResponse.BodyHandlers.ofString());
+-    }
+-
+-    private HttpResponse<String> get(String path) throws IOException, InterruptedException {
+-        return HTTP.send(request(path).GET().build(), HttpResponse.BodyHandlers.ofString());
+-    }
+-
+-    private HttpRequest.Builder request(String path) {
+-        return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+-                .timeout(Duration.ofSeconds(15));
+-    }
+-
+-    private static String code(HttpResponse<String> response) {
+-        assertThat(response.statusCode()).isEqualTo(201);
+-        return JsonPath.read(response.body(), "$.code");
+-    }
+-
+-    private void assertCount(String code, int count) throws Exception {
+-        var response = get("/api/urls/" + code + "/analytics");
+-        assertThat(response.statusCode()).isEqualTo(200);
+-        assertThat(JsonPath.<Integer>read(response.body(), "$.redirectCount")).isEqualTo(count);
+-    }
+-}
++package com.example.shortener;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.mockito.Mockito.doReturn;
++
++import com.jayway.jsonpath.JsonPath;
++import java.io.IOException;
++import java.net.URI;
++import java.net.http.HttpClient;
++import java.net.http.HttpRequest;
++import java.net.http.HttpResponse;
++import java.time.Duration;
++import java.util.ArrayList;
++import java.util.concurrent.CompletableFuture;
++import java.util.concurrent.TimeUnit;
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.ValueSource;
++import org.springframework.boot.test.context.SpringBootTest;
++import org.springframework.boot.test.web.server.LocalServerPort;
++import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
++
++@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
++        "spring.datasource.url=${SHORTENER_TEST_DB_URL:jdbc:postgresql://127.0.0.1:55432/shortener_test}",
++        "shortener.base-url=http://short.example"
++})
++class ShortLinksIT {
++    private static final String DESTINATION = "https://example.com/path?q=1";
++    private static final HttpClient HTTP = HttpClient.newBuilder()
++            .followRedirects(HttpClient.Redirect.NEVER).build();
++
++    @LocalServerPort
++    int port;
++
++    @MockitoSpyBean
++    ShortLinks links;
++
++    @org.springframework.beans.factory.annotation.Autowired
++    org.springframework.jdbc.core.JdbcTemplate jdbc;
++
++    @Test
++    void expiredLinksReturnGoneWithoutIncreasingCount() throws Exception {
++        String code = code(create(DESTINATION));
++        jdbc.update("UPDATE short_link SET expires_at = now() - interval '1 second' WHERE code=?", code);
++        assertThat(get("/" + code).statusCode()).isEqualTo(410);
++        assertCount(code, 0);
++    }
++
++    @Test
++    void customAliasIsUnique() throws Exception {
++        String alias = "demo-" + java.util.UUID.randomUUID().toString().substring(0, 12);
++        String payload = "{\"destination\":\"https://example.com\",\"alias\":\"" + alias + "\"}";
++        var first = HTTP.send(request("/api/urls").header("Content-Type", "application/json")
++                .POST(HttpRequest.BodyPublishers.ofString(payload)).build(), HttpResponse.BodyHandlers.ofString());
++        assertThat(code(first)).isEqualTo(alias);
++        var duplicate = HTTP.send(request("/api/urls").header("Content-Type", "application/json")
++                .POST(HttpRequest.BodyPublishers.ofString(payload)).build(), HttpResponse.BodyHandlers.ofString());
++        assertThat(duplicate.statusCode()).isEqualTo(409);
++    }
++
++    @Test
++    void createsShortUrlWithZeroRedirects() throws Exception {
++        var response = create("http://example.com/path");
++        assertThat(response.statusCode()).isEqualTo(201);
++        String code = code(response);
++        assertThat(code).matches("[A-Za-z0-9_-]{11}");
++        assertThat(response.headers().firstValue("Location")).contains("http://short.example/" + code);
++        assertThat(JsonPath.<String>read(response.body(), "$.shortUrl")).isEqualTo("http://short.example/" + code);
++        assertCount(code, 0);
++    }
++
++    @Test
++    void redirectsAndCountsEachRequest() throws Exception {
++        String code = code(create(DESTINATION));
++        for (int i = 0; i < 2; i++) {
++            var response = get("/" + code);
++            assertThat(response.statusCode()).isEqualTo(302);
++            assertThat(response.headers().firstValue("Location")).contains(DESTINATION);
++        }
++        assertCount(code, 2);
++    }
++
++    @ParameterizedTest
++    @ValueSource(strings = {"javascript:alert(1)", "file:///etc/passwd", "data:text/plain,sample",
++            "https:///missing-host", "https://example.com/invalid space", "//example.com"})
++    void rejectsInvalidDestinations(String destination) throws Exception {
++        var response = create(destination);
++        assertThat(response.statusCode()).isEqualTo(400);
++        assertThat(response.headers().firstValue("Content-Type").orElse("")).startsWith("application/problem+json");
++    }
++
++    @Test
++    void missingCodeReturnsNotFound() throws Exception {
++        assertThat(get("/NotFound123").statusCode()).isEqualTo(404);
++        assertThat(get("/api/urls/NotFound123/analytics").statusCode()).isEqualTo(404);
++    }
++
++    @Test
++    void retriesDatabaseCollisionWithoutReplacingExistingLink() throws Exception {
++        String existing = code(create(DESTINATION));
++        String replacement = links.nextCode();
++        doReturn(existing, replacement).when(links).nextCode();
++
++        var response = create("https://example.org");
++        assertThat(response.statusCode()).isEqualTo(201);
++        assertThat(code(response)).isEqualTo(replacement);
++        assertThat(get("/" + existing).headers().firstValue("Location")).contains(DESTINATION);
++        assertThat(get("/" + replacement).headers().firstValue("Location")).contains("https://example.org");
++    }
++
++    @Test
++    void countsConcurrentRedirectsWithoutLosingUpdates() throws Exception {
++        String code = code(create(DESTINATION));
++        var requests = new ArrayList<CompletableFuture<HttpResponse<String>>>();
++        for (int i = 0; i < 32; i++) {
++            requests.add(HTTP.sendAsync(request("/" + code).GET().build(), HttpResponse.BodyHandlers.ofString()));
++        }
++        CompletableFuture.allOf(requests.toArray(CompletableFuture[]::new)).get(30, TimeUnit.SECONDS);
++        for (var request : requests) {
++            assertThat(request.join().statusCode()).isEqualTo(302);
++        }
++        assertCount(code, 32);
++    }
++
++    private HttpResponse<String> create(String destination) throws IOException, InterruptedException {
++        return HTTP.send(request("/api/urls").header("Content-Type", "application/json")
++                .POST(HttpRequest.BodyPublishers.ofString("{\"destination\":\"" + destination + "\"}")).build(),
++                HttpResponse.BodyHandlers.ofString());
++    }
++
++    private HttpResponse<String> get(String path) throws IOException, InterruptedException {
++        return HTTP.send(request(path).GET().build(), HttpResponse.BodyHandlers.ofString());
++    }
++
++    private HttpRequest.Builder request(String path) {
++        return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
++                .timeout(Duration.ofSeconds(15));
++    }
++
++    private static String code(HttpResponse<String> response) {
++        assertThat(response.statusCode()).isEqualTo(201);
++        return JsonPath.read(response.body(), "$.code");
++    }
++
++    private void assertCount(String code, int count) throws Exception {
++        var response = get("/api/urls/" + code + "/analytics");
++        assertThat(response.statusCode()).isEqualTo(200);
++        assertThat(JsonPath.<Integer>read(response.body(), "$.redirectCount")).isEqualTo(count);
++    }
++}
+diff --git a/src/test/java/com/example/shortener/ShortLinksTest.java b/src/test/java/com/example/shortener/ShortLinksTest.java
+index 3110592..1e6a4d2 100644
+--- a/src/test/java/com/example/shortener/ShortLinksTest.java
++++ b/src/test/java/com/example/shortener/ShortLinksTest.java
+@@ -1,27 +1,28 @@
+-package com.example.shortener;
+-
+-import static org.assertj.core.api.Assertions.assertThat;
+-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+-import static org.mockito.ArgumentMatchers.anyString;
+-import static org.mockito.ArgumentMatchers.eq;
+-import static org.mockito.Mockito.mock;
+-import static org.mockito.Mockito.times;
+-import static org.mockito.Mockito.verify;
+-
+-import org.junit.jupiter.api.Test;
+-import org.springframework.http.HttpStatus;
+-import org.springframework.web.server.ResponseStatusException;
+-
+-class ShortLinksTest {
+-    @Test
+-    void stopsAfterFiveCollisions() {
+-        var repository = mock(ShortLinkRepository.class);
+-        var links = new ShortLinks(repository);
+-        String destination = "https://example.com";
+-
+-        assertThatThrownBy(() -> links.create(destination))
+-                .isInstanceOfSatisfying(ResponseStatusException.class, error ->
+-                        assertThat(error.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+-        verify(repository, times(5)).insert(anyString(), eq(destination));
+-    }
+-}
++package com.example.shortener;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++import static org.mockito.ArgumentMatchers.anyString;
++import static org.mockito.ArgumentMatchers.eq;
++import static org.mockito.ArgumentMatchers.isNull;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.times;
++import static org.mockito.Mockito.verify;
++
++import org.junit.jupiter.api.Test;
++import org.springframework.http.HttpStatus;
++import org.springframework.web.server.ResponseStatusException;
++
++class ShortLinksTest {
++    @Test
++    void stopsAfterFiveCollisions() {
++        var repository = mock(ShortLinkRepository.class);
++        var links = new ShortLinks(repository);
++        String destination = "https://example.com";
++
++        assertThatThrownBy(() -> links.create(destination, null, null))
++                .isInstanceOfSatisfying(ResponseStatusException.class, error ->
++                        assertThat(error.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
++        verify(repository, times(5)).insert(anyString(), eq(destination), isNull());
++    }
++}

@@ -1,0 +1,32 @@
+diff --git a/src/test/java/com/example/shortener/ShortLinksIT.java b/src/test/java/com/example/shortener/ShortLinksIT.java
+--- a/src/test/java/com/example/shortener/ShortLinksIT.java
++++ b/src/test/java/com/example/shortener/ShortLinksIT.java
+@@ -85,18 +85,23 @@
+         assertThat(get("/" + replacement).headers().firstValue("Location")).contains("https://example.org");
+     }
+ 
+-    @Test
+-    void countsConcurrentRedirectsWithoutLosingUpdates() throws Exception {
++    @ParameterizedTest
++    @ValueSource(ints = {32, 64})
++    void countsConcurrentRedirectsWithoutLosingUpdates(int parallelRequests) throws Exception {
+         String code = code(create(DESTINATION));
++        assertCount(code, 0);
++        var start = new CompletableFuture<Void>();
+         var requests = new ArrayList<CompletableFuture<HttpResponse<String>>>();
+-        for (int i = 0; i < 32; i++) {
+-            requests.add(HTTP.sendAsync(request("/" + code).GET().build(), HttpResponse.BodyHandlers.ofString()));
++        for (int i = 0; i < parallelRequests; i++) {
++            requests.add(start.thenCompose(ignored ->
++                    HTTP.sendAsync(request("/" + code).GET().build(), HttpResponse.BodyHandlers.ofString())));
+         }
++        start.complete(null);
+         CompletableFuture.allOf(requests.toArray(CompletableFuture[]::new)).get(30, TimeUnit.SECONDS);
+         for (var request : requests) {
+             assertThat(request.join().statusCode()).isEqualTo(302);
+         }
+-        assertCount(code, 32);
++        assertCount(code, parallelRequests);
+     }
+ 
+     private HttpResponse<String> create(String destination) throws IOException, InterruptedException {

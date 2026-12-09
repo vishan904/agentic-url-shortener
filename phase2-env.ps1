@@ -19,7 +19,7 @@ $env:PATH = "$(Join-Path $JdkHome 'bin');$env:PATH"
 $envFile = Join-Path $PSScriptRoot '.env'
 if (Test-Path -LiteralPath $envFile) {
     foreach ($line in Get-Content -LiteralPath $envFile) {
-        if ($line -match '^(POSTGRES_PASSWORD|POSTGRES_USER)=(.+)$') {
+        if ($line -match '^(POSTGRES_PASSWORD|POSTGRES_USER|ORCHESTRATOR_DB_PASSWORD|DEMO_JWT_SECRET)=(.+)$') {
             [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process')
         }
     }

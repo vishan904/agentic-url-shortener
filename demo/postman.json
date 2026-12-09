@@ -1,0 +1,180 @@
+{
+  "info": {
+    "name": "Agentic engineering prototype",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "engineering",
+      "value": "http://localhost:8081"
+    },
+    {
+      "key": "shortener",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "workflowId",
+      "value": ""
+    },
+    {
+      "key": "clarification",
+      "value": ""
+    },
+    {
+      "key": "reviewHash",
+      "value": ""
+    },
+    {
+      "key": "baselineHash",
+      "value": ""
+    },
+    {
+      "key": "reviewReason",
+      "value": ""
+    },
+    {
+      "key": "code",
+      "value": ""
+    },
+    {
+      "key": "gate",
+      "value": "CHANGE_REVIEW"
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "Submit greenfield",
+      "request": {
+        "method": "POST",
+        "url": "{{engineering}}/api/workflows",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"scenario\": \"GREENFIELD\",\n  \"mode\": \"DETERMINISTIC\",\n  \"requirement\": \"Build a URL shortener that creates unique short URLs, redirects users to their original URLs, and tracks redirect counts.\",\n  \"injectFailure\": false\n}"
+        }
+      }
+    },
+    {
+      "name": "Workflow",
+      "request": {
+        "method": "GET",
+        "url": "{{engineering}}/api/workflows/{{workflowId}}"
+      }
+    },
+    {
+      "name": "Review artifact",
+      "request": {
+        "method": "GET",
+        "url": "{{engineering}}/api/workflows/{{workflowId}}/artifacts/CHANGE_REVIEW"
+      }
+    },
+    {
+      "name": "Clarify",
+      "request": {
+        "method": "POST",
+        "url": "{{engineering}}/api/workflows/{{workflowId}}/clarifications",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"answer\": \"{{clarification}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Review decision",
+      "request": {
+        "method": "POST",
+        "url": "{{engineering}}/api/workflows/{{workflowId}}/tasks/{{gate}}/approval",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": 1,\n  \"hash\": \"{{reviewHash}}\",\n  \"baseline\": \"{{baselineHash}}\",\n  \"approved\": false,\n  \"reason\": \"{{reviewReason}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Audit",
+      "request": {
+        "method": "GET",
+        "url": "{{engineering}}/api/workflows/{{workflowId}}/audit"
+      }
+    },
+    {
+      "name": "Summary",
+      "request": {
+        "method": "GET",
+        "url": "{{engineering}}/api/workflows/{{workflowId}}/summary"
+      }
+    },
+    {
+      "name": "Metrics",
+      "request": {
+        "method": "GET",
+        "url": "{{engineering}}/api/workflows/metrics"
+      }
+    },
+    {
+      "name": "Create short URL",
+      "request": {
+        "method": "POST",
+        "url": "{{shortener}}/api/urls",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"destination\": \"https://example.com\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Redirect",
+      "request": {
+        "method": "GET",
+        "url": "{{shortener}}/{{code}}",
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    },
+    {
+      "name": "Analytics",
+      "request": {
+        "method": "GET",
+        "url": "{{shortener}}/api/urls/{{code}}/analytics"
+      }
+    }
+  ]
+}

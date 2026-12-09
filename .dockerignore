@@ -1,0 +1,7 @@
+.git
+.env
+.phase2
+.engineering
+**/target
+**/node_modules
+**/dist

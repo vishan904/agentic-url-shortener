@@ -15,5 +15,58 @@ services:
       interval: 2s
       timeout: 3s
       retries: 20
+  orchestrator:
+    build:
+      context: .
+      dockerfile: orchestrator/Dockerfile
+    ports: ["127.0.0.1:8081:8081"]
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      ORCHESTRATOR_DB_URL: jdbc:postgresql://postgres:5432/engineering
+      ORCHESTRATOR_DB_PASSWORD: ${ORCHESTRATOR_DB_PASSWORD:-}
+      DEMO_JWT_SECRET: ${DEMO_JWT_SECRET:-}
+      ENGINEERING_BUILD_QUEUE: /queue
+    volumes:
+      - ./.engineering/queue:/queue
+      - ./.engineering/container-workspaces:/app/.engineering
+    depends_on:
+      postgres:
+        condition: service_healthy
+  shortener:
+    build:
+      context: .
+      dockerfile: url-shortener/Dockerfile
+    ports: ["127.0.0.1:8080:8080"]
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      SHORTENER_DB_URL: jdbc:postgresql://postgres:5432/shortener
+      POSTGRES_USER: ${POSTGRES_USER:-shortener}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      DEMO_JWT_SECRET: ${DEMO_JWT_SECRET:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+  worker:
+    build:
+      context: .
+      dockerfile: demo/worker.Dockerfile
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:exec,size=768m
+    volumes:
+      - ./.engineering/queue:/root/queue
+    mem_limit: 2g
+    pids_limit: 150
+    cpus: 2
+    security_opt:
+      - no-new-privileges:true
+  frontend:
+    build:
+      context: frontend
+    ports: ["127.0.0.1:5173:80"]
+    depends_on:
+      - orchestrator
+      - shortener
 volumes:
   postgres-data:

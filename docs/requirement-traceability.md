@@ -1,0 +1,18 @@
+# Assessment requirement traceability
+
+Status reflects observed evidence at the deadline. The final application-generated summary requires a completed workflow and a human release decision.
+
+| Assessment requirement | Implementation | Evidence and status |
+| --- | --- | --- |
+| Requirement understanding and clarification | `WorkflowEngine` ANALYZE, CLARIFY and NORMALIZE | The ambiguous workflow paused for input. The user's exact 64-redirect clarification was submitted to the real API. **IMPLEMENTED AND VERIFIED** for the deterministic demo. |
+| Decomposition and dependency graph | `WorkflowGraph`, `WorkflowStore.claim`, graph in React | PostgreSQL-backed flows reached human gates. Graph validation and independent branches are implemented. Comprehensive overlap and restart verification was stopped. **PARTIALLY IMPLEMENTED** against the full validation requirement. |
+| Brownfield codebase reasoning | `Workspace.source`, IMPACT and PROPOSE tasks | The brownfield workflow produced a reviewable fixture diff from the Phase 2 baseline. Live Codex reasoning across the full workflow remains unverified. **PARTIALLY IMPLEMENTED**. |
+| Governance and human review | `WorkflowSecurity`, `WorkflowStore.decide` | JWT-backed submission and review pauses were observed. Actual human implementation and release decisions are pending. **PARTIALLY IMPLEMENTED**. |
+| Generated source and validation | `Workspace.prepare`, offline worker, preserved Git fixtures, shortener tests | The shortener passed 15 tests, including exact counts under 32 and 64 concurrent requests. The first isolated worker smoke reached Maven but exposed a missing cached plugin. The corrected image build was stopped at the deadline. **PARTIALLY IMPLEMENTED**. |
+| Reliability, replan, rollback, and safe-stop | `WorkflowStore`, `WorkflowEngine`, `Workspace.restore` | Retry, replan, cancellation, version checks and rollback paths are implemented. Full scenario coverage and restart under mutation remain open. **PARTIALLY IMPLEMENTED**. |
+| Audit and metrics | PostgreSQL audit rows, workflow audit and metrics endpoints | Clarification submission and actual task transitions were recorded. Operational recovery and latency metric validation remains incomplete. **PARTIALLY IMPLEMENTED**. |
+| Final engineering summary | SUMMARY step, API and dashboard | The engine assembles persisted source, decisions, evidence and audit events after release approval. No completed human-approved workflow summary was observed. **IMPLEMENTED BUT NOT VERIFIED**. |
+| Runnable end-to-end prototype | Two Spring Boot JARs, React frontend, Compose PostgreSQL and worker | Both APIs started, and the React production build passed. Full Compose startup and all three human-approved deliveries remain unverified. **PARTIALLY IMPLEMENTED**. |
+| Architecture overview and setup | README, architecture, demo guide, scenarios | Repository documentation describes dependency flow, setup, boundaries and limitations. **IMPLEMENTED AND VERIFIED** by inspection. |
+| Three reproducible scenarios | Preserved seed and greenfield snapshots, scenario patches, dashboards and REST APIs | Scenarios were submitted and the clarification was recorded. Full implementation/build/release completion awaits human review and the corrected worker smoke. **PARTIALLY IMPLEMENTED**. |
+| Testing approach, trade-offs, delivery artifacts | JUnit, PostgreSQL tests, Swagger, Postman, Dockerfiles and Jenkinsfile | Shortener tests and frontend build passed. Full reactor rerun, complete browser path and Jenkins execution were stopped or unverified. **PARTIALLY IMPLEMENTED**. |
